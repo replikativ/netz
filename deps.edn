@@ -1,6 +1,6 @@
 {:paths ["src"]
 
- :deps {org.clojure/clojure {:mvn/version "1.12.0"}
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}
         ;; kabel supplies the transport (peers, WebSocket, codec middleware)
         ;; and the pub/sub layer netz plugs a transport into. 0.3.134 exposes
         ;; the peer/topic apply serializer, selected-connection unsubscribe,
@@ -8,15 +8,15 @@
         ;; and bounded 5 MiB WebSocket frames/queues. Jetty provides
         ;; completion-driven server writes and the bounded replikativ http-kit
         ;; adapter. Everything netz needs from kabel is public API.
-        org.replikativ/kabel {:mvn/version "0.3.134"}
+        org.replikativ/kabel {:mvn/version "0.3.146"}
         ;; Portable identity signatures and XXhfs over X25519 + ML-KEM-768.
         org.replikativ/geheimnis {:mvn/version "0.2.42"}
-        org.replikativ/superv.async {:mvn/version "0.3.50"}
-        org.replikativ/hasch {:mvn/version "0.4.100"}
+        org.replikativ/superv.async {:mvn/version "0.3.57"}
+        org.replikativ/hasch {:mvn/version "0.4.105"}
         ;; RFC 8949 deterministic CBOR for the language-neutral wire profile.
         ;; Declared directly because signatures/test vectors must not change
         ;; when kabel changes its own serialization dependency graph.
-        org.replikativ/boring {:mvn/version "0.1.27"}
+        org.replikativ/boring {:mvn/version "0.1.42"}
         org.replikativ/logging {:mvn/version "0.1.3"}}
 
  :aliases
@@ -28,11 +28,11 @@
  ;; runtime storage dependencies remain optional.
  {:test {:extra-paths ["test"]
          :extra-deps {org.replikativ/konserve
-                      {:mvn/version "0.9.395"}
+                      {:mvn/version "0.9.416"}
                       io.github.cognitect-labs/test-runner
                       {:git/tag "v0.5.1" :git/sha "dfb30dd"}
-                      org.clojure/data.json {:mvn/version "2.5.1"}
-                      org.clojure/test.check {:mvn/version "1.1.1"}}
+                      org.clojure/data.json {:mvn/version "2.5.2"}
+                      org.clojure/test.check {:mvn/version "1.1.3"}}
          :exec-fn cognitect.test-runner.api/test}
 
   ;; Full authenticated-transport integration gate. Both Kabel and Geheimnis
@@ -41,11 +41,11 @@
   {:extra-paths ["test" "test-secure"]
    :extra-deps
    {org.replikativ/konserve
-    {:mvn/version "0.9.395"}
+    {:mvn/version "0.9.416"}
     io.github.cognitect-labs/test-runner
     {:git/tag "v0.5.1" :git/sha "dfb30dd"}
-    org.clojure/data.json {:mvn/version "2.5.1"}
-    org.clojure/test.check {:mvn/version "1.1.1"}}
+    org.clojure/data.json {:mvn/version "2.5.2"}
+    org.clojure/test.check {:mvn/version "1.1.3"}}
    :exec-fn cognitect.test-runner.api/test}
 
   ;; A separately provisioned gate starts the Python secure client against a
@@ -59,7 +59,7 @@
   ;;   clojure -X:konserve:test :dirs '["test" "test-konserve"]'
   :konserve {:extra-paths ["test-konserve"]
              :extra-deps {org.replikativ/konserve
-                          {:mvn/version "0.9.395"}}}
+                          {:mvn/version "0.9.416"}}}
 
   ;; Experimental checkpoint integration requires strict authenticated reads.
   ;; Uses the released AES-GCM and strict read-policy implementation.
@@ -67,36 +67,35 @@
   {:extra-paths ["test" "test-checkpoint"]
    ;; Released directory provisioning and authenticated checkpoint storage.
    :extra-deps {org.replikativ/konserve
-                {:mvn/version "0.9.395"}
+                {:mvn/version "0.9.416"}
                 io.github.cognitect-labs/test-runner
                 {:git/tag "v0.5.1" :git/sha "dfb30dd"}}
    :exec-fn cognitect.test-runner.api/test}
 
-  ;; Optional compatibility gate. Datahike/Yggdrasil use released artifacts;
-  ;; Urd/Spindel use sibling workspaces. These test dependencies are kept
-  ;; out of the library's runtime/POM and are only resolved when maintainers
-  ;; explicitly run:
-  ;;   clojure -X:stack :dirs '["test-stack"]'
-  ;; It proves the real integration seams while the
-  ;; ordinary release remains installable without the whole stack present.
+  ;; Optional compatibility gate against released artifacts. These dependencies
+  ;; live on the test classpath and stay out of Netz's runtime/POM.
   :stack {:extra-paths ["test" "test-stack"]
           :extra-deps {io.github.cognitect-labs/test-runner
                        {:git/tag "v0.5.1" :git/sha "dfb30dd"}
-                       org.replikativ/urd {:local/root "../urd"}
-                       org.replikativ/datahike {:mvn/version "0.8.1877"}
-                       org.replikativ/yggdrasil {:mvn/version "0.3.43"}
-                       org.replikativ/spindel {:local/root "../spindel"}}
+                       org.replikativ/urd {:mvn/version "0.1.20"}
+                       org.replikativ/datahike {:mvn/version "0.8.1999"}
+                       org.replikativ/yggdrasil {:mvn/version "0.3.53"}
+                       org.replikativ/spindel {:mvn/version "0.1.202"}}
           :exec-fn cognitect.test-runner.api/test}
+
+  ;; Add this alias after :stack to test unreleased sibling changes.
+  :stack-local {:override-deps {org.replikativ/urd {:local/root "../urd"}
+                                org.replikativ/spindel {:local/root "../spindel"}}}
 
   ;; Konserve's generated async state machine needs more analyzer stack on
   ;; newer JDKs. This applies to the CLJS compiler, not application runtimes.
   :cljs {:jvm-opts ["-Xss4m"]
-         :extra-deps {thheller/shadow-cljs {:mvn/version "3.4.11"}
+         :extra-deps {thheller/shadow-cljs {:mvn/version "3.5.15"}
                       org.clojure/clojurescript {:mvn/version "1.12.145"}}}
 
-  :format {:extra-deps {cljfmt/cljfmt {:mvn/version "0.9.2"}}
+  :format {:extra-deps {dev.weavejester/cljfmt {:mvn/version "0.16.6"}}
            :main-opts ["-m" "cljfmt.main" "check"]}
-  :ffix {:extra-deps {cljfmt/cljfmt {:mvn/version "0.9.2"}}
+  :ffix {:extra-deps {dev.weavejester/cljfmt {:mvn/version "0.16.6"}}
          :main-opts ["-m" "cljfmt.main" "fix"]}
 
   :blob-demo {:extra-paths ["examples"]
@@ -109,11 +108,11 @@
 
   :replica-demo
   {:extra-paths ["examples" "test-replica" "test-secure"]
-   :extra-deps {org.replikativ/datahike {:mvn/version "0.8.1877"}
-                org.replikativ/yggdrasil {:mvn/version "0.3.43"}
-                org.replikativ/konserve-sync {:mvn/version "0.1.40"}}
+   :extra-deps {org.replikativ/datahike {:mvn/version "0.8.1999"}
+                org.replikativ/yggdrasil {:mvn/version "0.3.53"}
+                org.replikativ/konserve-sync {:mvn/version "0.1.43"}}
    :main-opts ["-m" "netz.examples.datahike-replica"]}
 
-  :build {:deps {io.github.clojure/tools.build {:mvn/version "0.10.6"}
-                 slipset/deps-deploy {:mvn/version "0.2.2"}}
+  :build {:deps {io.github.clojure/tools.build {:mvn/version "0.10.14"}
+                 slipset/deps-deploy {:mvn/version "0.2.5"}}
           :ns-default build}}}

@@ -201,11 +201,13 @@ clojure -M:test:secure-test:konserve:mixed-test:cljs -m shadow.cljs.devtools.cli
 NETZ_PYTHON=python3 clojure -X:secure-test:mixed-test :dirs '["test-mixed"]'
 ```
 
-Maintainers with sibling checkouts can also run the real stack seams without
-adding them to the published artifact:
+The optional stack tests use released Datahike, Urd, Yggdrasil, and Spindel
+artifacts. Add `:stack-local` to test unreleased Urd or Spindel changes from
+sibling checkouts.
 
 ```sh
 clojure -X:stack :dirs '["test-stack"]'
+clojure -X:stack:stack-local :dirs '["test-stack"]'
 ```
 
 The curated application API is `netz.core`. Constructing the underlying Kabel

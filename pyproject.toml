@@ -34,7 +34,7 @@ secure-client = [
   "cryptography>=50.0.1",
   # The XXhfs adapter uses the 0.3.1 Noise symmetric and cipher state APIs.
   "noiseprotocol==0.3.1",
-  "websockets>=14,<16",
+  "websockets>=14,<18",
 ]
 
 [project.urls]
