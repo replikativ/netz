@@ -25,9 +25,9 @@ Target: the Apache-2.0 `0.1.<commit-count>` alpha series for
       duplicate-receipt backlog, fences apply and sync completions by
       generation/owner attempt, enforces portable integer and frontier bounds,
       and advances only locally bound, application-committed frontiers.
-- [x] An optional sibling-workspace gate composes a real Urd/Raft fence with a
+- [x] An optional stack integration gate composes a real Urd/Raft fence with a
       Datahike commit root and heals durable Yggdrasil G-Sets through Spindel's
-      delta hook, without leaking local roots into the artifact.
+      delta hook, against released stack artifacts.
 - [x] JVM, JavaScript and Python pin the same canonical `sync/open` and
       frontier-bearing `sync/done` bytes; Python also exercises ordered,
       atomic profile application and pre-commit claim validation.
@@ -430,12 +430,12 @@ This extension is not part of the alpha interoperability claim yet.
 
 ```sh
 clojure -X:test :dirs '["test"]'
-# Released Kabel 0.3.134 and Geheimnis 0.2.42:
+# Released Kabel and Geheimnis versions pinned in deps.edn:
 clojure -X:secure-test :dirs '["test" "test-secure"]'
 # After installing `.[secure-client]` into the selected interpreter:
 NETZ_PYTHON=python3 clojure -X:secure-test:mixed-test :dirs '["test-mixed"]'
 clojure -X:konserve:test :dirs '["test" "test-konserve"]'
-# With ../urd, ../datahike, ../yggdrasil, and ../spindel checked out:
+# Released stack, with :stack-local available for sibling Urd/Spindel checkouts:
 clojure -X:stack :dirs '["test-stack"]'
 npm ci
 clojure -M:test:secure-test:konserve:cljs -m shadow.cljs.devtools.cli compile node-test

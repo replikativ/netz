@@ -35,6 +35,11 @@
         (d/release conn)
         (d/delete-database config)))))
 
+(defn- memory-reader [config]
+  ;; The source's file compression is local to that store.
+  (ds/add-cache-and-handlers (await! (memory/new-mem-store))
+                             (update config :store ds/with-compressor :none)))
+
 (defn expected [statement]
   {:publisher (:netz/publisher statement)
    :system (:netz/system statement) :ref-name (:netz/ref statement)})
@@ -45,7 +50,7 @@
      (let [packed (archive/prepare export)
            restored (archive/restore (:bytes packed) (:statement export))
            cache (await! (memory/new-mem-store))
-           target (ds/add-cache-and-handlers (await! (memory/new-mem-store)) (:config @connection))
+           target (memory-reader (:config @connection))
            opened (snapshot/open! (:statement restored) (expected (:statement restored))
                                   cache #(get (:blocks restored) (id/bytes->hex %)) demo/decode)]
        (is (= 1200 (d/q '[:find (count ?e) . :where [?e :note/text]] (demo/install! opened target))))
@@ -91,7 +96,7 @@
      (let [statement (:statement export)
            cache-path (get-in (demo/source-config) [:store :path])
            cache (await! (filestore/connect-fs-store cache-path))
-           target (ds/add-cache-and-handlers (await! (memory/new-mem-store)) (:config @connection))
+           target (memory-reader (:config @connection))
            reads (atom [])
            fail? (atom true)
            fetch! (fn [cid]
@@ -123,7 +128,7 @@
              latest-ref (:statement latest)
              state (first (await! (ref/accept-verified (ref/make-state) latest-ref)))
              state (first (await! (ref/accept-verified state first-ref)))
-             target (ds/add-cache-and-handlers (await! (memory/new-mem-store)) (:config @connection))
+             target (memory-reader (:config @connection))
              db (demo/install!
                  (snapshot/open! latest-ref (expected latest-ref) cache
                                  #(get (:blocks latest) (id/bytes->hex %)) demo/decode)
@@ -148,7 +153,7 @@
            statement (:statement export)
            opened (snapshot/open! statement (expected statement) cache
                                   #(get (:blocks export) (id/bytes->hex %)) demo/decode)
-           target (ds/add-cache-and-handlers (await! (memory/new-mem-store)) (:config @connection))]
+           target (memory-reader (:config @connection))]
        (with-redefs [protocol/-handshake-items (fn [_ _] (a/to-chan! []))]
          (is (thrown-with-msg? Exception #"Incomplete snapshot" (demo/install! opened target))))
        (with-redefs [protocol/-handshake-items
@@ -165,7 +170,7 @@
            statement (:statement export)
            opened (snapshot/open! statement (expected statement) cache
                                   #(get (:blocks export) (id/bytes->hex %)) demo/decode)
-           target (ds/add-cache-and-handlers (await! (memory/new-mem-store)) (:config @connection))
+           target (memory-reader (:config @connection))
            key (first (remove #{(:root-key opened)} (map :key (await! (k/keys (:source opened))))))]
        (await! (k/assoc target key :conflicting-local-value))
        (is (thrown-with-msg? Exception #"Conflicting immutable" (demo/install! opened target)))

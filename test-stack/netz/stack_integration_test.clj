@@ -1,5 +1,5 @@
 (ns netz.stack-integration-test
-  "Workspace integration proofs against the real sibling libraries.
+  "Integration tests for the independently released stack libraries.
 
   This suite deliberately lives behind the `:stack` alias. None of these
   dependencies leaks into Netz's artifact; the tests are the executable seam

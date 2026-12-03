@@ -394,7 +394,8 @@
                       restored (archive/restore bytes (:statement export))
                       cache (await (memory/new-mem-store))
                       target (datahike-store/add-cache-and-handlers
-                              (await (memory/new-mem-store)) reader-config)
+                              (await (memory/new-mem-store))
+                              (update reader-config :store datahike-store/with-compressor :none))
                       opened (snapshot/open!
                               (:statement restored)
                               {:publisher (:netz/publisher (:statement export))
