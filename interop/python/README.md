@@ -202,20 +202,15 @@ python3 -m pip install 'netz-protocol[secure-client]'
 ```
 
 It provides Ed25519 identity helpers, an adapter for
-`Noise_XX_25519_AESGCM_SHA256`, and a minimal asyncio WebSocket carrier. The
+`Noise_XXhfs_25519+MLKEM768_AESGCM_SHA256`, and a minimal asyncio WebSocket carrier. The
 identity helper canonicalizes signed WebSocket addresses to visible ASCII and
 requires visible-ASCII capability tokens, avoiding cross-runtime text ordering
-differences. The core package still has no required dependencies. The adapter pins
-`noiseprotocol==0.3.1`: that implementation passes the published Cacophony
-known-answer vector for this exact suite on current Python/cryptography, but its
-last release was in 2020 and its public API does not retain the authenticated
-remote static key after an XX handshake. Netz currently uses a narrowly scoped
-compatibility hook for that missing API. Treat this as conformance and client
-prototyping code until the dependency is adopted, forked, or replaced. The
-Noise primitive already shares the exact Cacophony transcript fixture used by
-Geheimnis. `spec/fixtures/netz-kabel-noise-binding-1.json` additionally pins the
-normative offer, identities, capability selection, authenticated handshake and
-fragmented serializer-14 carrier for the JVM/CLJS suite to consume.
+differences. The core package still has no required dependencies. The pinned
+`noiseprotocol==0.3.1` supplies the Noise symmetric-state and cipher
+primitives. Netz implements the fixed XXhfs token sequence with ML-KEM-768
+provided by `cryptography`. The original Cacophony and
+`spec/fixtures/netz-kabel-noise-binding-1.json` fixtures cover classical XX;
+live mixed-runtime tests cover the active hybrid profile.
 
 The same extra provides a fail-closed asyncio dissemination client. Policy is
 mandatory and sees the authenticated immediate peer separately from a relayed

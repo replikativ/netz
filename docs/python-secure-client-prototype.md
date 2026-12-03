@@ -61,9 +61,10 @@ Before describing the Python client as production-ready:
 
 ## Normative direct Kabel binding
 
-The adapter follows the JVM binding and draft-00 profile introduced in Netz
-commits `7385b8a` and `c8ff804`. Its prologue is
-`netz/kabel-noise/v1\0`. XX message 1 carries the initiator's canonical offer;
+The adapter follows the JVM and draft-00 XXhfs profile. It uses
+`cryptography` for ML-KEM-768 and the pinned Noise backend for symmetric
+primitives. Its prologue is `netz/kabel-noise/v2\0`. Message 1 carries
+the ephemeral ML-KEM public key and the initiator's canonical offer;
 the responder identity is encrypted in message 2 and the initiator identity in
 message 3. Each identity payload contains:
 

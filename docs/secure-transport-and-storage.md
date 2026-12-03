@@ -51,12 +51,12 @@ its asynchronous send path could reuse a sequence-derived AES-GCM nonce under
 concurrent calls. A serialized, vector-tested Noise transport owner replaces
 it; no custom session construction is part of profile 1.
 
-## Proposed secure binding
+## Secure binding
 
 Protocol name:
 
 ```text
-Noise_XX_25519_AESGCM_SHA256
+Noise_XXhfs_25519+MLKEM768_AESGCM_SHA256
 ```
 
 AES-GCM is selected instead of libp2p's ChaChaPoly suite because AES-256-GCM is
@@ -66,8 +66,9 @@ Geheimnis. ChaChaPoly can be added as a separately named binding when the browse
 implementation is equally dependable; cipher negotiation must never occur inside
 one protocol name.
 
-Each connection generates fresh Noise `s` and `e` X25519 keypairs. A handshake
-payload contains:
+Each connection generates fresh Noise `s` and `e` X25519 keypairs. The
+initiator generates a fresh ML-KEM-768 key for hybrid forward secrecy. A
+handshake payload contains:
 
 - the signed Netz identity record;
 - an Ed25519 signature by its operational key over a domain-separated tuple of

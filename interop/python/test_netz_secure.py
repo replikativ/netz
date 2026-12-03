@@ -2,7 +2,10 @@ import asyncio
 import json
 import unittest
 import warnings
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from pathlib import Path
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric import ed25519, x25519
 
@@ -10,8 +13,6 @@ from netz_protocol import dumps, loads
 from netz_protocol.crypto import (
     DEFAULT_CAPABILITIES,
     DEFAULT_REQUIRED,
-    NOISE_PROLOGUE,
-    NOISE_PROTOCOL_NAME,
     NOISE_STATIC_DOMAIN,
     CryptoError,
     capability_offer,
@@ -123,22 +124,21 @@ class SecureTest(unittest.TestCase):
         with self.assertRaises(CryptoError):
             verify_identity_record(record)
 
-    def test_normative_kabel_noise_binding_fixture(self):
+    @patch("netz_protocol.crypto.NOISE_PROTOCOL_NAME", b"Noise_XX_25519_AESGCM_SHA256")
+    def test_archived_classical_kabel_noise_binding_fixture(self):
         from noise.connection import Keypair, NoiseConnection
 
         fixture = json.loads(
             (ROOT / "spec/fixtures/netz-kabel-noise-binding-1.json").read_text()
         )
-        self.assertEqual(NOISE_PROTOCOL_NAME.decode(), fixture["protocol_name"])
-        self.assertEqual(NOISE_PROLOGUE.hex(), fixture["prologue_hex"])
+        self.assertEqual("Noise_XX_25519_AESGCM_SHA256", fixture["protocol_name"])
+        prologue = bytes.fromhex(fixture["prologue_hex"])
+        self.assertEqual(b"netz/kabel-noise/v1\x00", prologue)
         self.assertEqual(NOISE_STATIC_DOMAIN.hex(), fixture["binding_domain_hex"])
 
-        init_offer = capability_offer(
-            DEFAULT_CAPABILITIES + ("sync/1",), DEFAULT_REQUIRED
-        )
-        resp_offer = capability_offer(
-            DEFAULT_CAPABILITIES + ("content/1", "sync/1"), DEFAULT_REQUIRED
-        )
+        defaults = ("netz/1", "transport/kabel-noise-cbor/1")
+        init_offer = capability_offer(defaults + ("sync/1",), defaults)
+        resp_offer = capability_offer(defaults + ("content/1", "sync/1"), defaults)
         selected = selected_capabilities(init_offer, resp_offer)
         self.assertEqual(fixture["selected"], list(selected))
         offer = offer_bytes(init_offer)
@@ -172,12 +172,12 @@ class SecureTest(unittest.TestCase):
             self.assertEqual(side["identity_payload_hex"], payload.hex())
             generated[role] = (payload, static_private)
 
-        initiator = NoiseConnection.from_name(NOISE_PROTOCOL_NAME)
-        responder = NoiseConnection.from_name(NOISE_PROTOCOL_NAME)
+        initiator = NoiseConnection.from_name(fixture["protocol_name"].encode("ascii"))
+        responder = NoiseConnection.from_name(fixture["protocol_name"].encode("ascii"))
         for session, role in ((initiator, "initiator"),
                               (responder, "responder")):
             side = fixture[role]
-            session.set_prologue(NOISE_PROLOGUE)
+            session.set_prologue(prologue)
             (session.set_as_initiator if role == "initiator"
              else session.set_as_responder)()
             session.set_keypair_from_private_bytes(
@@ -362,6 +362,103 @@ class SecureTest(unittest.TestCase):
         self.assertEqual(b"ordered application bytes", responder.decrypt(ciphertext))
         reverse = responder.encrypt(b"response")
         self.assertEqual(b"response", initiator.decrypt(reverse))
+
+    def test_xxhfs_serializes_handshake_writes(self):
+        initiator = NoiseXXSession(
+            initiator=True, static_private=b"a" * 32, local_identity=identity(1)
+        )
+        responder = NoiseXXSession(
+            initiator=False, static_private=b"b" * 32, local_identity=identity(2)
+        )
+        responder.read_handshake(initiator.write_handshake())
+        write = responder._noise.write_message
+        first_entered, second_entered, release_first = Event(), Event(), Event()
+
+        def blocked_write(payload):
+            if first_entered.is_set():
+                second_entered.set()
+                raise AssertionError("concurrent handshake crypto")
+            first_entered.set()
+            if not release_first.wait(5):
+                raise AssertionError("first writer was never released")
+            return write(payload)
+
+        with patch.object(responder._noise, "write_message", side_effect=blocked_write):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(responder.write_handshake)
+                try:
+                    self.assertTrue(first_entered.wait(5))
+                    second = pool.submit(responder.write_handshake)
+                    self.assertFalse(second_entered.wait(0.1))
+                finally:
+                    release_first.set()
+                self.assertIsInstance(first.result(timeout=5), bytes)
+                with self.assertRaises(SecureTransportError):
+                    second.result(timeout=5)
+        self.assertFalse(second_entered.is_set())
+
+    def test_xxhfs_transport_waits_for_identity_verification(self):
+        from netz_protocol.secure import verify_identity_payload
+
+        initiator = NoiseXXSession(
+            initiator=True, static_private=b"a" * 32, local_identity=identity(1)
+        )
+        responder = NoiseXXSession(
+            initiator=False, static_private=b"b" * 32, local_identity=identity(2)
+        )
+        responder.read_handshake(initiator.write_handshake())
+        initiator.read_handshake(responder.write_handshake())
+        final_message = initiator.write_handshake()
+        entered, release = Event(), Event()
+
+        def blocked_verify(*args, **kwargs):
+            entered.set()
+            if not release.wait(5):
+                raise AssertionError("identity verifier was never released")
+            return verify_identity_payload(*args, **kwargs)
+
+        with patch("netz_protocol.secure.verify_identity_payload", side_effect=blocked_verify):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                final = pool.submit(responder.read_handshake, final_message)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    self.assertFalse(responder.handshake_finished)
+                    with self.assertRaises(SecureTransportError):
+                        responder.encrypt(b"too early")
+                finally:
+                    release.set()
+                self.assertIsNotNone(final.result(timeout=5))
+        self.assertTrue(responder.handshake_finished)
+
+    def test_xxhfs_rejects_tampered_encapsulation(self):
+        initiator = NoiseXXSession(
+            initiator=True, static_private=b"a" * 32, local_identity=identity(1)
+        )
+        responder = NoiseXXSession(
+            initiator=False, static_private=b"b" * 32, local_identity=identity(2)
+        )
+        responder.read_handshake(initiator.write_handshake())
+        reply = bytearray(responder.write_handshake())
+        reply[32] ^= 1  # First byte of the encrypted KEM ciphertext.
+        with self.assertRaises(SecureTransportError):
+            initiator.read_handshake(bytes(reply))
+        self.assertTrue(initiator.closed)
+        self.assertIsNone(initiator.remote_peer)
+
+    def test_xxhfs_rejects_classical_first_message(self):
+        from noise.connection import Keypair, NoiseConnection
+
+        classical = NoiseConnection.from_name(b"Noise_XX_25519_AESGCM_SHA256")
+        classical.set_as_initiator()
+        classical.set_keypair_from_private_bytes(Keypair.STATIC, b"a" * 32)
+        classical.start_handshake()
+        responder = NoiseXXSession(
+            initiator=False, static_private=b"b" * 32, local_identity=identity(2)
+        )
+        offer = offer_bytes(capability_offer(DEFAULT_CAPABILITIES, DEFAULT_REQUIRED))
+        with self.assertRaises(SecureTransportError):
+            responder.read_handshake(bytes(classical.write_message(offer)))
+        self.assertTrue(responder.closed)
 
     def test_noise_authentication_failure_closes_session(self):
         initiator, responder = self.sessions()
