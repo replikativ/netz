@@ -35,10 +35,10 @@ jobs:
             cd "$(mktemp -d)"
             curl -fsSLo jdk.tar.gz https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz
             curl -fsSLo node.tar.gz https://nodejs.org/dist/v24.15.0/node-v24.15.0-linux-x64.tar.gz
-            sha256sum --check <<'EOF'
-            760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0  jdk.tar.gz
-            44836872d9aec49f1e6b52a9a922872db9a2b02d235a616a5681b6a85fec8d89  node.tar.gz
-            EOF
+            printf '%s\n' \
+              '760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0  jdk.tar.gz' \
+              '44836872d9aec49f1e6b52a9a922872db9a2b02d235a616a5681b6a85fec8d89  node.tar.gz' \
+              | sha256sum --check -
             tar -xzf jdk.tar.gz --strip-components=1 -C "$runtime_dir/jdk"
             tar -xzf node.tar.gz --strip-components=1 -C "$runtime_dir/node"
             rm jdk.tar.gz node.tar.gz
