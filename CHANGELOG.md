@@ -6,6 +6,9 @@ may make incompatible protocol changes.
 
 ## 0.1 series — alpha
 
+- Upgrade the direct Kabel transport to Noise XXhfs with X25519 and
+  ML-KEM-768. Secure peers need the new wire profile on both ends.
+
 - Split signed durable-blob policy into full-placement and acknowledgement
   failure-domain minima. Deterministic placement now proves that its selected
   `N` targets both satisfy placement diversity and contain an exactly `W`-sized

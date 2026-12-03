@@ -27,6 +27,12 @@ machines define the path to implementations outside the Clojure ecosystem.
 > public discovery still needs socket-level resolved-IP pinning. Identity-key
 > rotation remains reserved.
 
+Secure transport uses the hybrid XXhfs profile with X25519 and ML-KEM-768.
+It requires a JVM provider with ML-KEM support or a JavaScript runtime with
+Web Crypto ML-KEM encapsulation (for example Node 24.7+). The Python
+secure-client extra uses `cryptography` for ML-KEM. Secure peers must
+upgrade together because the hybrid profile uses a new wire version.
+
 ## Use it from an application
 
 Suppose a writer commits a new database snapshot while a reader is subscribed to

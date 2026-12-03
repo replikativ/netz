@@ -2,7 +2,7 @@
   "Authenticated direct-stream binding for Kabel.
 
   This middleware sits at Kabel's transport boundary, outside serialization.
-  Noise XX authenticates a fresh per-connection X25519 static key; an
+  Noise XXhfs uses ML-KEM-768 for hybrid forward secrecy and authenticates a fresh per-connection X25519 static key; an
   operational Ed25519 key in the peer's signed identity record binds that
   static key to the full 32-byte Netz Authority ID.  Capability negotiation is
   part of the Noise transcript and every post-handshake serialized Kabel
@@ -22,12 +22,12 @@
             [org.replikativ.geheimnis.dh :as dh]
             [org.replikativ.geheimnis.noise :as noise]))
 
-(def protocol-name "Noise_XX_25519_AESGCM_SHA256")
+(def protocol-name noise/hybrid-protocol-name)
 (def default-capabilities
-  #{"netz/1" "transport/kabel-noise-cbor/1"})
+  #{"netz/1" "transport/kabel-noise-cbor/2"})
 (def default-required default-capabilities)
 
-(def ^:private prologue (codec/str->bytes "netz/kabel-noise/v1\u0000"))
+(def ^:private prologue (codec/str->bytes "netz/kabel-noise/v2\u0000"))
 (def ^:private binding-domain
   (codec/str->bytes "netz/noise-static-binding/v1\u0000"))
 (def ^:private handshake-kind 1)
@@ -446,7 +446,7 @@
                                                            (vec addresses) seq-no))
                            "cannot sign identity record")
             expected (expected-authority-hex (::transport/expected-target @context))
-            state-0 (noise/initialize role static {:prologue prologue})]
+            state-0 (noise/initialize-xxhfs role static {:prologue prologue})]
         (if (= role :initiator)
           (let [m1 (unwrap (async/<! (noise/write-message
                                       state-0 (offer-bytes capabilities required)))

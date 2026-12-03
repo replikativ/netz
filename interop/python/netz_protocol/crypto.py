@@ -22,10 +22,10 @@ from .identity import (
     identity_record_bytes,
 )
 
-NOISE_PROTOCOL_NAME = b"Noise_XX_25519_AESGCM_SHA256"
-NOISE_PROLOGUE = b"netz/kabel-noise/v1\x00"
+NOISE_PROTOCOL_NAME = b"Noise_XXhfs_25519+MLKEM768_AESGCM_SHA256"
+NOISE_PROLOGUE = b"netz/kabel-noise/v2\x00"
 NOISE_STATIC_DOMAIN = b"netz/noise-static-binding/v1\x00"
-DEFAULT_CAPABILITIES = ("netz/1", "transport/kabel-noise-cbor/1")
+DEFAULT_CAPABILITIES = ("netz/1", "transport/kabel-noise-cbor/2")
 DEFAULT_REQUIRED = DEFAULT_CAPABILITIES
 SIGNATURE_BYTES = 64
 MAX_ADDRESSES = 16

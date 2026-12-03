@@ -14,13 +14,12 @@ from typing import Any
 
 from netz_codec import MAX_FRAME_BYTES
 
+from ._noise_hfs import XXhfs
 from .crypto import (
     CapabilityOffer,
     CryptoError,
     DEFAULT_CAPABILITIES,
     DEFAULT_REQUIRED,
-    NOISE_PROLOGUE,
-    NOISE_PROTOCOL_NAME,
     VerifiedPeer,
     capability_offer,
     make_identity_payload,
@@ -52,28 +51,6 @@ MAX_WEBSOCKET_MESSAGE = KABEL_PREFIX_BYTES + 1 + NOISE_MAX_CIPHERTEXT
 class SecureTransportError(ConnectionError):
     """The secure handshake, negotiation, or ordered carrier failed."""
 
-
-def _noise_api():
-    try:
-        from noise.connection import Keypair, NoiseConnection
-    except ImportError as error:  # pragma: no cover - installation dependent
-        raise RuntimeError(
-            "Noise sessions require 'netz-protocol[secure-client]'"
-        ) from error
-    return Keypair, NoiseConnection
-
-
-def _x25519_public(private_key: bytes) -> bytes:
-    if not isinstance(private_key, bytes) or len(private_key) != 32:
-        raise SecureTransportError("Noise static private key must be 32 bytes")
-    try:
-        from cryptography.hazmat.primitives.asymmetric import x25519
-    except ImportError as error:  # pragma: no cover - installation dependent
-        raise RuntimeError(
-            "Noise sessions require 'netz-protocol[secure-client]'"
-        ) from error
-    return (x25519.X25519PrivateKey.from_private_bytes(private_key)
-            .public_key().public_bytes_raw())
 
 
 def _wrap_outer(kind: int, payload: bytes) -> bytes:
@@ -143,12 +120,11 @@ class LocalIdentity:
 
 
 class NoiseXXSession:
-    """One negotiated ``Noise_XX_25519_AESGCM_SHA256`` connection."""
+    """One negotiated Noise XXhfs connection."""
 
     def __init__(self, *, initiator: bool, static_private: bytes,
                  local_identity: LocalIdentity,
                  expected_authority: bytes | None = None) -> None:
-        Keypair, NoiseConnection = _noise_api()
         if (expected_authority is not None
                 and (not isinstance(expected_authority, bytes)
                      or len(expected_authority) != 32)):
@@ -167,34 +143,22 @@ class NoiseXXSession:
         )
         self._remote_offer: CapabilityOffer | None = None
         self._selected: tuple[str, ...] | None = None
-        self._remote_static: bytes | None = None
         self._step = 0
+        self._authenticated = False
+        self._handshake_lock = threading.Lock()
         self._send_lock = threading.Lock()
         self._receive_lock = threading.Lock()
-        self._noise = NoiseConnection.from_name(NOISE_PROTOCOL_NAME)
-        self._noise.set_prologue(NOISE_PROLOGUE)
-        (self._noise.set_as_initiator if initiator
-         else self._noise.set_as_responder)()
-        self._noise.set_keypair_from_private_bytes(Keypair.STATIC, static_private)
-        self.local_static = _x25519_public(static_private)
-
-        # noiseprotocol 0.3.1 deletes the authenticated remote XX static at
-        # split without exposing it. Pin the package and capture that value in
-        # one compatibility hook until an upstream accessor exists.
-        protocol = self._noise.noise_protocol
-        finish = protocol.handshake_done
-
-        def capture_remote_static() -> None:
-            remote = protocol.handshake_state.rs
-            self._remote_static = bytes(remote.public_bytes)
-            finish()
-
-        protocol.handshake_done = capture_remote_static
-        self._noise.start_handshake()
+        try:
+            self._noise = XXhfs(initiator, static_private)
+        except ImportError as error:
+            raise RuntimeError(
+                "Noise sessions require 'netz-protocol[secure-client]'"
+            ) from error
+        self.local_static = self._noise.local_static
 
     @property
     def handshake_finished(self) -> bool:
-        return bool(self._noise.handshake_finished)
+        return self._authenticated
 
     @property
     def handshake_hash(self) -> bytes:
@@ -209,16 +173,16 @@ class NoiseXXSession:
         return self._selected
 
     def _current_remote_static(self) -> bytes:
-        if self._remote_static is not None:
-            return self._remote_static
-        try:
-            return bytes(self._noise.noise_protocol.handshake_state.rs.public_bytes)
-        except Exception as error:
-            raise SecureTransportError(
-                "Noise did not authenticate a remote static key"
-            ) from error
+        remote = self._noise.remote_static
+        if remote is None:
+            raise SecureTransportError("Noise did not authenticate a remote static key")
+        return remote
 
     def write_handshake(self) -> bytes:
+        with self._handshake_lock:
+            return self._write_handshake()
+
+    def _write_handshake(self) -> bytes:
         if self.closed or self.handshake_finished:
             raise SecureTransportError("handshake is unavailable")
         try:
@@ -242,12 +206,17 @@ class NoiseXXSession:
             if len(message) > NOISE_MAX_CIPHERTEXT:
                 raise SecureTransportError("Noise handshake frame exceeds 65,535 bytes")
             self._step += 1
+            self._authenticated = self._noise.handshake_finished
             return message
         except Exception as error:
             self.closed = True
             raise SecureTransportError("failed to write Noise handshake message") from error
 
     def read_handshake(self, message: bytes) -> VerifiedPeer | None:
+        with self._handshake_lock:
+            return self._read_handshake(message)
+
+    def _read_handshake(self, message: bytes) -> VerifiedPeer | None:
         if self.closed or self.handshake_finished:
             raise SecureTransportError("handshake is unavailable")
         if not isinstance(message, bytes) or len(message) > NOISE_MAX_CIPHERTEXT:
@@ -285,8 +254,10 @@ class NoiseXXSession:
                 self._selected = self.remote_peer.capabilities
             else:
                 raise CryptoError("Noise handshake read called out of turn")
-            if self.handshake_finished and self.remote_peer is None:
-                raise CryptoError("handshake completed without a remote identity")
+            if self._noise.handshake_finished:
+                if self.remote_peer is None:
+                    raise CryptoError("handshake completed without a remote identity")
+                self._authenticated = True
             return self.remote_peer
         except Exception as error:
             self.closed = True

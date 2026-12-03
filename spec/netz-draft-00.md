@@ -193,9 +193,26 @@ it, avoiding runtime-dependent URL rewriting at the trust boundary.
 ## 7. Connection handshake and capabilities
 
 The direct Kabel binding upgrades an anonymous ordered stream with
-`Noise_XX_25519_AESGCM_SHA256`. Its Noise prologue is the UTF-8 byte string
-`netz/kabel-noise/v1\0`. Each physical connection generates a fresh X25519
-static key as well as the ephemeral key required by Noise XX.
+`Noise_XXhfs_25519+MLKEM768_AESGCM_SHA256`. Its Noise prologue is the UTF-8 byte string
+`netz/kabel-noise/v2\0`. Each physical connection generates a fresh X25519
+static key and a fresh ephemeral X25519 key. The initiator also generates
+a fresh ML-KEM-768 key pair. The handshake follows [Noise HFS revision 1](https://raw.githubusercontent.com/noiseprotocol/noise_hfs_spec/master/noise_hfs.md)
+with the following pattern:
+
+~~~text
+-> e, e1
+<- e, ee, ekem1, s, es
+-> s, se
+~~~
+
+The `e1` token carries the raw 1184-byte FIPS 203 public key and uses
+EncryptAndHash without a cipher key in message 1. The responder uses
+EncryptAndHash with the key derived from `ee` for the 1088-byte ML-KEM
+ciphertext, then calls MixKey with the 32-byte KEM shared secret before
+encrypting its static key. The initiator decrypts and decapsulates the
+ciphertext in that same order. There is no fallback to classical XX.
+The hybrid exchange protects session confidentiality. Authentication
+still uses the Noise X25519 static key and the Netz Ed25519 identity.
 
 Noise message 1 carries the initiator's deterministic-CBOR offer:
 
@@ -221,7 +238,7 @@ operational key. That signature covers:
 ~~~text
 UTF8("netz/noise-static-binding/v1\0") || deterministic-CBOR({
   "v": 1,
-  "protocol": "Noise_XX_25519_AESGCM_SHA256",
+  "protocol": "Noise_XXhfs_25519+MLKEM768_AESGCM_SHA256",
   "authority": <32-byte Authority ID>,
   "noise_static": <32-byte X25519 public key>,
   "role": "initiator" | "responder",
@@ -247,7 +264,7 @@ also equal its transcript-hashed message-1 offer. Current feature identifiers
 include `netz/dissemination/1`, `netz/content/1` and `netz/sync/1`. The
 language-neutral control profile is `wire/netz-cbor/1`, the named Kabel carrier
 is `netz/extension-cbor/1`, and the authenticated direct transport is
-`transport/kabel-noise-cbor/1`.
+`transport/kabel-noise-cbor/2`.
 
 The connection enters authenticated state only after the Noise handshake,
 identity record, static-key binding, expected target and capability selection

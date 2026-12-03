@@ -37,7 +37,7 @@
             responder-payload (hex (get responder "identity_payload_hex"))
             initiator-value (wire/decode initiator-payload)
             responder-value (wire/decode responder-payload)
-            defaults secure/default-capabilities
+            defaults #{"netz/1" "transport/kabel-noise-cbor/1"}
             initiator-offer {:capabilities (conj defaults "sync/1")
                              :required defaults}
             responder-offer {:capabilities (conj defaults "content/1" "sync/1")
@@ -45,26 +45,6 @@
             selected (conj defaults "sync/1")
             offer (#'secure/offer-bytes (:capabilities initiator-offer)
                                         (:required initiator-offer))
-            initiator-binding
-            (#'secure/binding-bytes
-             (get-in initiator-value ["record" "authority"])
-             (get initiator-value "noise_static") :initiator
-             (:capabilities initiator-offer) (:required initiator-offer) selected)
-            responder-binding
-            (#'secure/binding-bytes
-             (get-in responder-value ["record" "authority"])
-             (get responder-value "noise_static") :responder
-             (:capabilities responder-offer) (:required responder-offer) selected)
-            initiator-result
-            (async/<! (#'secure/validate-identity-payload
-                       initiator-payload (get initiator-value "noise_static")
-                       :initiator responder-offer initiator-offer
-                       (get initiator "authority_hex")))
-            responder-result
-            (async/<! (#'secure/validate-identity-payload
-                       responder-payload (get responder-value "noise_static")
-                       :responder initiator-offer nil
-                       (get responder "authority_hex")))
             prologue (hex (get f "prologue_hex"))
             initiator-0
             (noise/initialize
@@ -99,14 +79,14 @@
             outer (identity/concat-bufs (identity/seq->bytes [0 0 0 0 2])
                                         (:message transport))]
         (is (= (get f "offer_cbor_hex") (identity/bytes->hex offer)))
-        (is (= (get initiator "binding_bytes_hex")
-               (identity/bytes->hex initiator-binding)))
-        (is (= (get responder "binding_bytes_hex")
-               (identity/bytes->hex responder-binding)))
-        (is (= (get initiator "authority_hex") (:authority initiator-result)))
-        (is (= (get responder "authority_hex") (:authority responder-result)))
-        (is (= selected (:capabilities initiator-result)
-               (:capabilities responder-result)))
+        ;; This fixture archives the classical profile. Check its signatures
+        ;; against the recorded classical binding, not the active XXhfs profile.
+        (doseq [[side value] [[initiator initiator-value] [responder responder-value]]]
+          (is (true? (async/<!
+                      (identity/verify (get-in value ["record" "operational"])
+                                       (hex (get side "binding_bytes_hex"))
+                                       (get value "signature"))))))
+        (is (= (get f "selected") (sort selected)))
         (is (= (get handshake "message_1_hex")
                (identity/bytes->hex (:message initiator-1))))
         (is (= (get handshake "message_2_hex")

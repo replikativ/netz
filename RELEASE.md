@@ -65,7 +65,7 @@ Target: the Apache-2.0 `0.1.<commit-count>` alpha series for
       two-nonce transcript rejects replay and a chosen-nonce signing oracle,
       but a live adversary can splice the complete public handshake between two
       sockets and then inject unsigned membership/content/sync frames. Candidate
-      profile: `Noise_XX_25519_AESGCM_SHA256` below Kabel serialization, with
+      profile: `Noise_XXhfs_25519+MLKEM768_AESGCM_SHA256` below Kabel serialization, with
       serialized transport ownership and Netz identity/capability payloads.
       The direct middleware, exact capability intersection, full-Authority
       binding, encrypted Kabel-envelope fragmentation, JVM/CLJS adversarial
@@ -74,7 +74,7 @@ Target: the Apache-2.0 `0.1.<commit-count>` alpha series for
       connection context without the transitional hello/proof exchange. This
       Kabel 0.3.134 contains the required transport context, Python carrier,
       idempotent generation-safe unsubscribe, and asynchronous policy gates;
-      Geheimnis 0.2.39 contains the Noise binding.
+      Geheimnis 0.2.42 supplies the hybrid Noise binding.
 - [x] Publication sequence, deduplication, repair, and bounded ordered delivery
       are scoped per origin/topic stream.
 - [x] Kabel routes external and direct application through one peer/topic
@@ -430,7 +430,7 @@ This extension is not part of the alpha interoperability claim yet.
 
 ```sh
 clojure -X:test :dirs '["test"]'
-# Released Kabel 0.3.134 and Geheimnis 0.2.40:
+# Released Kabel 0.3.134 and Geheimnis 0.2.42:
 clojure -X:secure-test :dirs '["test" "test-secure"]'
 # After installing `.[secure-client]` into the selected interpreter:
 NETZ_PYTHON=python3 clojure -X:secure-test:mixed-test :dirs '["test-mixed"]'
